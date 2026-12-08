@@ -3,6 +3,7 @@ package keyfunc
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -545,5 +546,119 @@ func TestNoKIDHeaderAlgMismatch(t *testing.T) {
 	_, err = jwt.Parse(hs512, k.KeyfuncCtx(ctx))
 	if err != nil {
 		t.Fatalf("Failed to parse token with alg matching JWK alg: %v", err)
+	}
+}
+
+func TestMLDSA(t *testing.T) {
+	ctx := context.Background()
+	tc := map[string]struct {
+		params mldsa.Parameters
+		method *jwt.SigningMethodMLDSA
+	}{
+		"MLDSA44": {params: mldsa.MLDSA44(), method: jwt.SigningMethodMLDSA44},
+		"MLDSA65": {params: mldsa.MLDSA65(), method: jwt.SigningMethodMLDSA65},
+		"MLDSA87": {params: mldsa.MLDSA87(), method: jwt.SigningMethodMLDSA87},
+	}
+	for name, tt := range tc {
+		t.Run(name, func(t *testing.T) {
+			priv, err := mldsa.GenerateKey(tt.params)
+			if err != nil {
+				t.Fatalf("Failed to generate ML-DSA key. Error: %s", err)
+			}
+			jwk, err := jwkset.NewJWKFromKey(priv, jwkset.JWKOptions{Metadata: jwkset.JWKMetadataOptions{KID: keyID}})
+			if err != nil {
+				t.Fatalf("Failed to create JWK. Error: %s", err)
+			}
+			store := jwkset.NewMemoryStorage()
+			err = store.KeyWrite(ctx, jwk)
+			if err != nil {
+				t.Fatalf("Failed to write JWK. Error: %s", err)
+			}
+			raw, err := store.JSONPublic(ctx)
+			if err != nil {
+				t.Fatalf("Failed to marshal JWK Set. Error: %s", err)
+			}
+			k, err := NewJWKSetJSON(raw)
+			if err != nil {
+				t.Fatalf("Failed to create keyfunc. Error: %s", err)
+			}
+
+			withKID := jwt.New(tt.method)
+			withKID.Header[jwkset.HeaderKID] = keyID
+			for _, token := range []*jwt.Token{withKID, jwt.New(tt.method)} {
+				signed, err := token.SignedString(priv)
+				if err != nil {
+					t.Fatalf("Failed to sign JWT. Error: %s", err)
+				}
+				parsed, err := jwt.Parse(signed, k.Keyfunc)
+				if err != nil {
+					t.Fatalf("Failed to parse JWT. Error: %s", err)
+				}
+				if !parsed.Valid {
+					t.Fatalf("The JWT is not valid.")
+				}
+			}
+		})
+	}
+}
+
+func TestEd25519ALG(t *testing.T) {
+	ctx := context.Background()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("Failed to generate Ed25519 key. Error: %s", err)
+	}
+	tc := map[string]struct {
+		jwkALG   jwkset.ALG
+		tokenALG string
+		match    bool
+	}{
+		"EdDSA":              {jwkALG: jwkset.AlgEdDSA, tokenALG: "EdDSA", match: true},
+		"Ed25519":            {jwkALG: jwkset.AlgEd25519, tokenALG: "Ed25519", match: true},
+		"Ed25519JWKEdDSA":    {jwkALG: jwkset.AlgEd25519, tokenALG: "EdDSA", match: true},
+		"EdDSAJWKEd25519":    {jwkALG: jwkset.AlgEdDSA, tokenALG: "Ed25519", match: true},
+		"Ed25519JWKOtherAlg": {jwkALG: jwkset.AlgEd25519, tokenALG: "HS256", match: false},
+	}
+	for name, tt := range tc {
+		t.Run(name, func(t *testing.T) {
+			jwk, err := jwkset.NewJWKFromKey(priv, jwkset.JWKOptions{Metadata: jwkset.JWKMetadataOptions{ALG: tt.jwkALG, KID: keyID}})
+			if err != nil {
+				t.Fatalf("Failed to create JWK. Error: %s", err)
+			}
+			store := jwkset.NewMemoryStorage()
+			err = store.KeyWrite(ctx, jwk)
+			if err != nil {
+				t.Fatalf("Failed to write JWK. Error: %s", err)
+			}
+			k, err := New(Options{Ctx: ctx, Storage: store})
+			if err != nil {
+				t.Fatalf("Failed to create keyfunc. Error: %s", err)
+			}
+
+			_, err = k.Keyfunc(&jwt.Token{Header: map[string]any{"alg": tt.tokenALG, jwkset.HeaderKID: keyID}})
+			if tt.match != (err == nil) {
+				t.Fatalf("Expected a match: %t. Error: %v", tt.match, err)
+			}
+			key, err := k.Keyfunc(&jwt.Token{Header: map[string]any{"alg": tt.tokenALG}})
+			if err != nil {
+				t.Fatalf("Failed to get the verification key set. Error: %s", err)
+			}
+			if n := len(key.(jwt.VerificationKeySet).Keys); tt.match != (n == 1) {
+				t.Fatalf("Expected a match: %t. Keys: %d", tt.match, n)
+			}
+
+			if tt.tokenALG == "EdDSA" {
+				token := jwt.New(jwt.SigningMethodEdDSA)
+				token.Header[jwkset.HeaderKID] = keyID
+				signed, err := token.SignedString(priv)
+				if err != nil {
+					t.Fatalf("Failed to sign JWT. Error: %s", err)
+				}
+				_, err = jwt.Parse(signed, k.Keyfunc)
+				if err != nil {
+					t.Fatalf("Failed to parse JWT. Error: %s", err)
+				}
+			}
+		})
 	}
 }

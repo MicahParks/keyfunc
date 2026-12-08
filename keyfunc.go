@@ -245,8 +245,8 @@ func (k keyfunc) KeyfuncCtx(ctx context.Context) jwt.Keyfunc {
 			return nil, fmt.Errorf("%w: could not read JWK from storage", errors.Join(err, ErrKeyfunc))
 		}
 
-		if a := jwk.Marshal().ALG.String(); a != "" && a != alg {
-			return nil, fmt.Errorf(`%w: JWK "alg" parameter value %q does not match token "alg" parameter value %q`, ErrKeyfunc, a, alg)
+		if !algMatch(jwk, alg) {
+			return nil, fmt.Errorf(`%w: JWK "alg" parameter value %q does not match token "alg" parameter value %q`, ErrKeyfunc, jwk.Marshal().ALG, alg)
 		}
 		if !k.useAllowed(jwk) {
 			return nil, fmt.Errorf(`%w: JWK "use" parameter value %q is not in whitelist`, ErrKeyfunc, jwk.Marshal().USE)
@@ -281,7 +281,7 @@ func (k keyfunc) verificationKeySet(ctx context.Context, alg string) (jwt.Verifi
 	}
 	var allKeys jwt.VerificationKeySet
 	for _, j := range jwk {
-		if a := j.Marshal().ALG.String(); alg != "" && a != "" && a != alg {
+		if alg != "" && !algMatch(j, alg) {
 			continue
 		}
 		if !k.useAllowed(j) {
@@ -295,6 +295,18 @@ func (k keyfunc) verificationKeySet(ctx context.Context, alg string) (jwt.Verifi
 		allKeys.Keys = append(allKeys.Keys, key)
 	}
 	return allKeys, nil
+}
+
+// algMatch reports whether a token's alg may use the JWK. An Ed25519 key's EdDSA and Ed25519 algs match each other:
+// RFC 9864 replaces EdDSA with Ed25519 for the same signature.
+func algMatch(jwk jwkset.JWK, alg string) bool {
+	m := jwk.Marshal()
+	a := m.ALG.String()
+	if a == "" || a == alg {
+		return true
+	}
+	ed25519 := []string{jwkset.AlgEdDSA.String(), jwkset.AlgEd25519.String()}
+	return m.CRV == jwkset.CrvEd25519 && slices.Contains(ed25519, a) && slices.Contains(ed25519, alg)
 }
 
 func (k keyfunc) useAllowed(jwk jwkset.JWK) bool {
