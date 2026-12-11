@@ -1,5 +1,5 @@
-github.com/MicahParks/jwkset v0.12.1-0.20261208145243-3e643bc17482 h1:gLi62MOGpPpeslEcoE4QzQd+mv1pj4q2GTae2hNx01M=
-github.com/MicahParks/jwkset v0.12.1-0.20261208145243-3e643bc17482/go.mod h1:a9fJoa8mPy5YdnWN3X9SppgRMBKbgG9EaGKSaSRkteE=
+github.com/MicahParks/jwkset v0.13.0 h1:ovSl9YHp2c1A9NQChgm5D0YgAk94WE7EU+2+YgDU8zs=
+github.com/MicahParks/jwkset v0.13.0/go.mod h1:a9fJoa8mPy5YdnWN3X9SppgRMBKbgG9EaGKSaSRkteE=
 github.com/golang-jwt/jwt/v5 v5.4.1-0.20261204065531-fbcecfe98dc2 h1:f6TEmhbfPGcVk8P/Y8nxy1Xfed0iHJGQdAVsaOSyoXc=
 github.com/golang-jwt/jwt/v5 v5.4.1-0.20261204065531-fbcecfe98dc2/go.mod h1:fxCRLWMO43lRc8nhHWY6LGqRcf+1gQWArsqaEUEa5bE=
 golang.org/x/time v0.15.0 h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=
