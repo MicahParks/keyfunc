@@ -54,6 +54,13 @@ if err != nil {
 }
 ```
 
+## Algorithms
+
+A JWT verifies with any key and `alg` that [github.com/golang-jwt/jwt/v5](https://github.com/golang-jwt/jwt) supports,
+including the post-quantum `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`, whose keys are `AKP` JWKs
+([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)). An Ed25519 JWK's `alg` may be `EdDSA` or `Ed25519`
+([RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)), and either verifies a JWT whose `alg` is the other.
+
 ## Additional features
 
 This project's primary purpose is to provide a [`jwt.Keyfunc`](https://pkg.go.dev/github.com/golang-jwt/jwt/v5#Keyfunc)
